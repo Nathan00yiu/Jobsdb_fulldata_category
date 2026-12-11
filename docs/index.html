@@ -124,6 +124,38 @@
         </div>
       </div>
 
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>Category &amp; Sub-Category Hierarchy</h2>
+            <p class="card-sub">Select a parent category to inspect all JobsDB child sub-categories</p>
+          </div>
+          <button class="btn ghost sm" id="btn-view-parent-jobs">View All in Explorer →</button>
+        </div>
+        <div class="cat-hierarchy">
+          <div class="cat-parent-list" id="cat-parent-list"></div>
+          <div class="cat-child-panel">
+            <div class="cat-child-header">
+              <h3 id="cat-child-title">All Accounting</h3>
+              <span class="card-sub" id="cat-child-meta"></span>
+            </div>
+            <div class="table-scroll">
+              <table class="data-table" id="table-cat-children">
+                <thead>
+                  <tr>
+                    <th>Sub-Category</th>
+                    <th class="num">Jobs</th>
+                    <th class="num">Share</th>
+                    <th class="num">Avg Salary</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="charts-grid two-col-asym">
         <div class="card">
           <div class="card-header">
@@ -215,6 +247,12 @@
             <label for="f-category">Category</label>
             <select id="f-category">
               <option value="">All Categories</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="f-subcategory">Sub-Category</label>
+            <select id="f-subcategory" disabled>
+              <option value="">All Sub-Categories</option>
             </select>
           </div>
           <div class="field">

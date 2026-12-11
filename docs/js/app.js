@@ -8,6 +8,7 @@ const state = {
   explorerPage: 0,
   explorerTotal: 0,
   lastSqlResult: null,
+  selectedParentCategory: null,
 };
 
 const PALETTE = [
@@ -59,8 +60,10 @@ function switchTab(tabName) {
   }
 }
 
-function drillToExplorer({ category = '', district = '', search = '' }) {
+function drillToExplorer({ category = '', subCategory = '', district = '', search = '' }) {
   document.getElementById('f-category').value = category;
+  populateSubcategoryDropdown(category);
+  document.getElementById('f-subcategory').value = subCategory;
   document.getElementById('f-district').value = district;
   document.getElementById('f-search').value = search;
   document.getElementById('f-month').value = '';
@@ -139,8 +142,106 @@ function renderOverview(summary) {
   document.getElementById('kpi-salary-count').textContent = `${fmtNum(kpis.jobs_with_salary)} postings with salary`;
 
   populateFilterDropdowns(summary);
+  renderCategoryHierarchy(summary);
   renderTables(summary);
   renderCharts(summary);
+}
+
+function renderCategoryHierarchy(summary) {
+  const parentListEl = document.getElementById('cat-parent-list');
+  const cats = summary.categories || [];
+  if (!cats.length) return;
+
+  if (!state.selectedParentCategory || !summary.category_tree?.[state.selectedParentCategory]) {
+    state.selectedParentCategory =
+      cats.find((c) => c.category === 'Accounting')?.category || cats[0].category;
+  }
+
+  parentListEl.innerHTML = cats
+    .map(
+      (c) => `
+      <button class="cat-parent-item ${c.category === state.selectedParentCategory ? 'active' : ''}"
+              data-cat="${escapeHtml(c.category)}">
+        <span>${escapeHtml(c.category)}</span>
+        <span class="cat-parent-count">${fmtNum(c.count)}</span>
+      </button>`
+    )
+    .join('');
+
+  parentListEl.querySelectorAll('.cat-parent-item').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.selectedParentCategory = btn.dataset.cat;
+      parentListEl.querySelectorAll('.cat-parent-item').forEach((b) => {
+        b.classList.toggle('active', b.dataset.cat === state.selectedParentCategory);
+      });
+      renderCategoryChildren(summary, state.selectedParentCategory);
+    });
+  });
+
+  renderCategoryChildren(summary, state.selectedParentCategory);
+}
+
+function renderCategoryChildren(summary, parentCat) {
+  const parentInfo = summary.categories.find((c) => c.category === parentCat);
+  const children = summary.category_tree?.[parentCat] || [];
+  const total = parentInfo ? parentInfo.count : children.reduce((s, c) => s + c.count, 0);
+
+  document.getElementById('cat-child-title').textContent = `All ${parentCat}`;
+  document.getElementById('cat-child-meta').textContent =
+    `${fmtNum(total)} jobs · ${children.length} sub-categories · Avg ${fmtHkd(parentInfo?.avg_salary)}`;
+
+  const tbody = document.querySelector('#table-cat-children tbody');
+  tbody.innerHTML = children
+    .map((ch) => {
+      const pct = total ? ((ch.count / total) * 100).toFixed(1) : '0.0';
+      return `
+      <tr class="clickable-row" data-sub="${escapeHtml(ch.sub_category)}">
+        <td>${escapeHtml(ch.sub_category)}</td>
+        <td class="num">${fmtNum(ch.count)}</td>
+        <td class="num">
+          <span class="cat-share-wrap">
+            <span class="cat-share-bar"><span class="cat-share-fill" style="width:${Math.min(100, Number(pct))}%"></span></span>
+            <span>${pct}%</span>
+          </span>
+        </td>
+        <td class="num">${fmtHkd(ch.avg_salary)}</td>
+      </tr>`;
+    })
+    .join('');
+
+  tbody.querySelectorAll('tr').forEach((tr) => {
+    tr.addEventListener('click', () =>
+      drillToExplorer({ category: parentCat, subCategory: tr.dataset.sub })
+    );
+  });
+}
+
+function populateSubcategoryDropdown(category) {
+  const subSel = document.getElementById('f-subcategory');
+  subSel.innerHTML = '';
+
+  if (!category || !state.summary?.category_tree?.[category]) {
+    const opt = document.createElement('option');
+    opt.value = '';
+    opt.textContent = 'All Sub-Categories';
+    subSel.appendChild(opt);
+    subSel.disabled = true;
+    return;
+  }
+
+  const parentInfo = state.summary.categories.find((c) => c.category === category);
+  const allOpt = document.createElement('option');
+  allOpt.value = '';
+  allOpt.textContent = `All ${category} (${fmtNum(parentInfo?.count)})`;
+  subSel.appendChild(allOpt);
+
+  state.summary.category_tree[category].forEach((ch) => {
+    const opt = document.createElement('option');
+    opt.value = ch.sub_category;
+    opt.textContent = `${ch.sub_category} (${fmtNum(ch.count)})`;
+    subSel.appendChild(opt);
+  });
+  subSel.disabled = false;
 }
 
 function populateFilterDropdowns(summary) {
@@ -193,7 +294,7 @@ function renderTables(summary) {
     .slice(0, 15)
     .map(
       (r, i) => `
-      <tr class="clickable-row" data-cat="${escapeHtml(r.category)}">
+      <tr class="clickable-row" data-cat="${escapeHtml(r.category)}" data-sub="${escapeHtml(r.sub_category)}">
         <td>${i + 1}</td>
         <td>
           <div>${escapeHtml(r.sub_category)}</div>
@@ -206,7 +307,9 @@ function renderTables(summary) {
     .join('');
 
   subBody.querySelectorAll('tr').forEach((tr) => {
-    tr.addEventListener('click', () => drillToExplorer({ category: tr.dataset.cat }));
+    tr.addEventListener('click', () =>
+      drillToExplorer({ category: tr.dataset.cat, subCategory: tr.dataset.sub })
+    );
   });
 }
 
@@ -419,6 +522,7 @@ function buildExplorerWhere() {
   const search = document.getElementById('f-search').value.trim();
   const month = document.getElementById('f-month').value;
   const cat = document.getElementById('f-category').value;
+  const subCat = document.getElementById('f-subcategory').value;
   const dist = document.getElementById('f-district').value;
   const wt = document.getElementById('f-worktype').value;
   const minSal = document.getElementById('f-min-salary').value.trim();
@@ -434,6 +538,10 @@ function buildExplorerWhere() {
   if (cat) {
     clauses.push('category = ?');
     params.push(cat);
+  }
+  if (subCat) {
+    clauses.push('sub_category = ?');
+    params.push(subCat);
   }
   if (dist) {
     clauses.push('district = ?');
@@ -484,7 +592,7 @@ function runExplorerQuery(page = 0) {
 
   const offset = page * PAGE_SIZE;
   const rowsStmt = state.db.prepare(`
-    SELECT listing_date, title, company_name, category, district, work_type, salary_raw, job_link
+    SELECT listing_date, title, company_name, category, sub_category, district, work_type, salary_raw, job_link
     FROM jobs
     ${whereSql}
     ${orderSql}
@@ -495,13 +603,16 @@ function runExplorerQuery(page = 0) {
   const tbody = document.querySelector('#table-explorer tbody');
   const htmlRows = [];
   while (rowsStmt.step()) {
-    const [date, title, company, cat, dist, wt, sal, link] = rowsStmt.get();
+    const [date, title, company, cat, subCat, dist, wt, sal, link] = rowsStmt.get();
     htmlRows.push(`
       <tr>
         <td style="white-space:nowrap">${escapeHtml(date)}</td>
         <td><a class="job-link" href="${escapeHtml(link)}" target="_blank" rel="noopener">${escapeHtml(title)}</a></td>
         <td>${escapeHtml(company || 'Confidential')}</td>
-        <td><span class="badge">${escapeHtml(cat)}</span></td>
+        <td>
+          <span class="badge">${escapeHtml(cat)}</span>
+          <div class="subcat-label">${escapeHtml(subCat)}</div>
+        </td>
         <td>${escapeHtml(dist)}</td>
         <td>${escapeHtml(wt)}</td>
         <td class="num" style="white-space:nowrap">${escapeHtml(sal || '—')}</td>
@@ -600,6 +711,18 @@ async function init() {
     if (state.summary) renderCharts(state.summary);
   });
 
+  document.getElementById('btn-view-parent-jobs').addEventListener('click', () => {
+    if (state.selectedParentCategory) {
+      drillToExplorer({ category: state.selectedParentCategory });
+    }
+  });
+
+  document.getElementById('f-category').addEventListener('change', (e) => {
+    populateSubcategoryDropdown(e.target.value);
+    runExplorerQuery(0);
+  });
+  document.getElementById('f-subcategory').addEventListener('change', () => runExplorerQuery(0));
+
   document.getElementById('btn-apply-filters').addEventListener('click', () => runExplorerQuery(0));
   document.getElementById('f-search').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') runExplorerQuery(0);
@@ -608,6 +731,7 @@ async function init() {
     ['f-search', 'f-month', 'f-category', 'f-district', 'f-worktype', 'f-min-salary'].forEach(
       (id) => (document.getElementById(id).value = '')
     );
+    populateSubcategoryDropdown('');
     document.getElementById('f-sort').value = 'date_desc';
     runExplorerQuery(0);
   });

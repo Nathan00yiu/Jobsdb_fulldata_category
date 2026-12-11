@@ -474,6 +474,21 @@ def generate_summary(conn: sqlite3.Connection):
         """).fetchall()
     ]
 
+    # Category -> Sub-categories tree (all 30 parent categories and their children)
+    category_tree: dict[str, list[dict]] = {}
+    for cat, sub, cnt, avg_sal in cur.execute("""
+        SELECT category, sub_category, COUNT(*) AS cnt,
+               ROUND(AVG((salary_monthly_min + salary_monthly_max) / 2.0))
+        FROM jobs
+        GROUP BY category, sub_category
+        ORDER BY category ASC, cnt DESC, sub_category ASC
+    """).fetchall():
+        category_tree.setdefault(cat, []).append({
+            "sub_category": sub,
+            "count": cnt,
+            "avg_salary": avg_sal,
+        })
+
     summary = {
         "kpis": {
             "total_jobs": kpis[0],
@@ -489,6 +504,7 @@ def generate_summary(conn: sqlite3.Connection):
         "monthly_trend": monthly_trend,
         "daily_trend": daily_trend,
         "categories": categories,
+        "category_tree": category_tree,
         "top_subcategories": top_subcategories,
         "work_types": work_types,
         "districts": districts,
@@ -501,4 +517,11 @@ def generate_summary(conn: sqlite3.Connection):
 
 
 if __name__ == "__main__":
-    build_databases()
+    import sys
+    if "--summary-only" in sys.argv and FULL_DB_PATH.exists():
+        conn = sqlite3.connect(FULL_DB_PATH)
+        generate_summary(conn)
+        conn.close()
+        print(f"Updated {SUMMARY_PATH} ({SUMMARY_PATH.stat().st_size / 1024:.1f} KB)")
+    else:
+        build_databases()

@@ -536,13 +536,119 @@ body {
   border-top: 1px solid var(--border);
 }
 
+/* Category Hierarchy Explorer */
+.cat-hierarchy {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  gap: 1rem;
+  min-height: 360px;
+}
+
+.cat-parent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  max-height: 400px;
+  overflow-y: auto;
+  padding-right: 0.35rem;
+  border-right: 1px solid var(--border);
+}
+
+.cat-parent-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.82rem;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.cat-parent-item:hover {
+  background: rgba(99, 102, 241, 0.08);
+}
+
+.cat-parent-item.active {
+  background: rgba(99, 102, 241, 0.16);
+  border-color: rgba(99, 102, 241, 0.4);
+  font-weight: 600;
+}
+
+.cat-parent-count {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cat-child-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cat-child-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.65rem;
+}
+
+.cat-child-header h3 {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.cat-share-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.cat-share-bar {
+  width: 56px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-input);
+  overflow: hidden;
+  display: inline-block;
+}
+
+.cat-share-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+}
+
+.subcat-label {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  margin-top: 0.18rem;
+}
+
 @media (max-width: 1024px) {
   .kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .two-col,
   .two-col-asym,
-  .filter-grid {
+  .filter-grid,
+  .cat-hierarchy {
     grid-template-columns: 1fr;
+  }
+  .cat-parent-list {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    padding-right: 0;
+    padding-bottom: 0.5rem;
+    max-height: 220px;
   }
 }
