@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JobsDB HK Market Intelligence · SQLite Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sql.js@1.12.0/dist/sql-wasm.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon">JDB</div>
+        <div>
+          <h1>JobsDB HK Market Intelligence</h1>
+          <p class="subtitle" id="header-subtitle">Loading dataset…</p>
+        </div>
+      </div>
+
+      <nav class="tabs" role="tablist">
+        <button class="tab-btn active" data-tab="overview" role="tab" aria-selected="true">
+          Overview
+        </button>
+        <button class="tab-btn" data-tab="explorer" role="tab" aria-selected="false">
+          Job Explorer
+        </button>
+        <button class="tab-btn" data-tab="sql" role="tab" aria-selected="false">
+          SQL Console
+        </button>
+      </nav>
+
+      <div class="topbar-actions">
+        <div class="db-status" id="db-status" title="In-browser SQLite (sql.js WebAssembly)">
+          <span class="status-dot loading"></span>
+          <span id="db-status-text">SQLite: Standby</span>
+        </div>
+        <button class="icon-btn" id="theme-toggle" title="Toggle Light/Dark Mode" aria-label="Toggle theme">
+          ☀
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: OVERVIEW DASHBOARD -->
+    <section id="tab-overview" class="tab-panel active">
+      <div class="kpi-grid" id="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Total Job Postings</div>
+          <div class="kpi-value" id="kpi-total-jobs">—</div>
+          <div class="kpi-meta" id="kpi-date-range">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Hiring Companies</div>
+          <div class="kpi-value" id="kpi-companies">—</div>
+          <div class="kpi-meta" id="kpi-categories-count">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Median Monthly Salary</div>
+          <div class="kpi-value accent-emerald" id="kpi-median-salary">—</div>
+          <div class="kpi-meta" id="kpi-avg-salary">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Salary Disclosure Rate</div>
+          <div class="kpi-value accent-amber" id="kpi-salary-rate">—</div>
+          <div class="kpi-meta" id="kpi-salary-count">—</div>
+        </div>
+      </div>
+
+      <div class="charts-grid two-col">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Monthly Postings &amp; Avg Salary</h2>
+              <p class="card-sub">Posting volume vs. normalized monthly HKD salary</p>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chart-monthly"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Monthly Salary Distribution</h2>
+              <p class="card-sub">Normalized to monthly HKD (disclosed salaries)</p>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chart-salary"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="charts-grid two-col">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Top 15 Job Categories</h2>
+              <p class="card-sub">Click any bar to inspect jobs in Explorer</p>
+            </div>
+          </div>
+          <div class="chart-wrap tall">
+            <canvas id="chart-categories"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Top 15 Districts</h2>
+              <p class="card-sub">Click any district to filter in Explorer</p>
+            </div>
+          </div>
+          <div class="chart-wrap tall">
+            <canvas id="chart-districts"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="charts-grid two-col-asym">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Work Type Breakdown</h2>
+              <p class="card-sub">Distribution across employment types</p>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chart-worktypes"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Category Trends Over Time</h2>
+              <p class="card-sub">Top 6 categories by monthly volume</p>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chart-cat-trend"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="charts-grid two-col">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Top 15 Hiring Companies</h2>
+              <p class="card-sub">Click a company to view its postings</p>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table" id="table-companies">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Company</th>
+                  <th class="num">Jobs</th>
+                  <th class="num">Avg Salary</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Top 15 Sub-Categories</h2>
+              <p class="card-sub">Most in-demand specializations</p>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table" id="table-subcategories">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Sub-Category</th>
+                  <th class="num">Jobs</th>
+                  <th class="num">Avg Salary</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: LIVE SQLITE JOB EXPLORER -->
+    <section id="tab-explorer" class="tab-panel">
+      <div class="card filter-bar">
+        <div class="filter-grid">
+          <div class="field">
+            <label for="f-search">Keyword (Title / Company)</label>
+            <input type="text" id="f-search" placeholder="e.g. Data Analyst, Python, Airwallex…" />
+          </div>
+          <div class="field">
+            <label for="f-month">Month</label>
+            <select id="f-month">
+              <option value="">All Months</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="f-category">Category</label>
+            <select id="f-category">
+              <option value="">All Categories</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="f-district">District</label>
+            <select id="f-district">
+              <option value="">All Districts</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="f-worktype">Work Type</label>
+            <select id="f-worktype">
+              <option value="">All Work Types</option>
+              <option value="Full time">Full time</option>
+              <option value="Part time">Part time</option>
+              <option value="Contract/Temp">Contract/Temp</option>
+              <option value="Casual/Vacation">Casual/Vacation</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="f-min-salary">Min Monthly Salary (HKD)</label>
+            <input type="number" id="f-min-salary" placeholder="e.g. 25000" step="1000" min="0" />
+          </div>
+          <div class="field">
+            <label for="f-sort">Sort By</label>
+            <select id="f-sort">
+              <option value="date_desc">Newest First</option>
+              <option value="salary_desc">Highest Salary</option>
+              <option value="salary_asc">Lowest Salary</option>
+            </select>
+          </div>
+          <div class="field field-actions">
+            <button class="btn primary" id="btn-apply-filters">Search</button>
+            <button class="btn ghost" id="btn-reset-filters">Reset</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>Job Listings</h2>
+            <p class="card-sub" id="explorer-count">Load SQLite database to browse 112,410 jobs…</p>
+          </div>
+          <div class="pagination">
+            <button class="btn ghost sm" id="btn-prev" disabled>← Prev</button>
+            <span id="page-info">Page 1</span>
+            <button class="btn ghost sm" id="btn-next" disabled>Next →</button>
+          </div>
+        </div>
+
+        <div id="explorer-loading" class="loading-banner hidden">
+          <div class="spinner"></div>
+          <span>Downloading &amp; decompressing SQLite database (9.4 MB)…</span>
+        </div>
+
+        <div class="table-scroll">
+          <table class="data-table" id="table-explorer">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Job Title</th>
+                <th>Company</th>
+                <th>Category</th>
+                <th>District</th>
+                <th>Work Type</th>
+                <th class="num">Salary</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: SQL CONSOLE -->
+    <section id="tab-sql" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>In-Browser SQLite Console</h2>
+            <p class="card-sub">Query all 112,410 rows directly in WebAssembly SQLite (`jobs` table)</p>
+          </div>
+          <div class="sql-actions">
+            <button class="btn primary" id="btn-run-sql">Run Query (Ctrl+Enter)</button>
+            <button class="btn ghost" id="btn-export-csv" disabled>Export CSV</button>
+          </div>
+        </div>
+
+        <div class="preset-bar" id="sql-presets">
+          <span class="preset-label">Presets:</span>
+          <button class="chip" data-sql="SELECT category, COUNT(*) AS jobs, ROUND(AVG((salary_monthly_min + salary_monthly_max)/2.0)) AS avg_hkd FROM jobs GROUP BY category ORDER BY avg_hkd DESC LIMIT 15;">Highest Paying Categories</button>
+          <button class="chip" data-sql="SELECT title, company_name, district, salary_raw, listing_date, job_link FROM jobs WHERE (title LIKE '%AI%' OR title LIKE '%Data%' OR title LIKE '%Python%') AND salary_monthly_min >= 35000 ORDER BY salary_monthly_min DESC LIMIT 50;">High-Paying Data / AI Roles</button>
+          <button class="chip" data-sql="SELECT listing_month, COUNT(*) AS total_posts, COUNT(salary_monthly_min) AS with_salary, ROUND(100.0 * COUNT(salary_monthly_min) / COUNT(*), 1) AS pct_disclosed FROM jobs GROUP BY listing_month ORDER BY listing_month;">Monthly Salary Disclosure %</button>
+          <button class="chip" data-sql="SELECT company_name, COUNT(*) AS open_roles, COUNT(DISTINCT category) AS categories, ROUND(AVG((salary_monthly_min + salary_monthly_max)/2.0)) AS avg_hkd FROM jobs WHERE company_name IS NOT NULL GROUP BY company_name ORDER BY open_roles DESC LIMIT 25;">Top 25 Employers</button>
+          <button class="chip" data-sql="PRAGMA table_info(jobs);">Show Table Schema</button>
+        </div>
+
+        <textarea id="sql-editor" spellcheck="false" rows="5">SELECT category, COUNT(*) AS jobs, ROUND(AVG((salary_monthly_min + salary_monthly_max)/2.0)) AS avg_hkd
+FROM jobs
+GROUP BY category
+ORDER BY jobs DESC
+LIMIT 15;</textarea>
+
+        <div id="sql-meta" class="sql-meta"></div>
+        <div id="sql-error" class="sql-error hidden"></div>
+
+        <div class="table-scroll" id="sql-results-wrap">
+          <table class="data-table" id="table-sql">
+            <thead></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>JobsDB HK Dataset (Jul–Nov 2026) · Built with Python, SQLite &amp; sql.js · Ready for GitHub Pages</span>
+  </footer>
+
+  <script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+# Raw Excel exports (exceeds GitHub 100 MB recommendation / source data)
+Jobsdb_data_sxlsx/
+
+# Full local SQLite database (~397 MB, includes full job_ad_details text)
+data/
+
+# Python cache
+__pycache__/
+*.pyc
