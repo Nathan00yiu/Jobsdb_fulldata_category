@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="css/styles.css" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/sql.js@1.12.0/dist/sql-wasm.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 </head>
 <body>
   <header class="topbar">
@@ -26,6 +27,9 @@
         <button class="tab-btn active" data-tab="overview" role="tab" aria-selected="true">
           Overview
         </button>
+        <button class="tab-btn" data-tab="analysis" role="tab" aria-selected="false">
+          Deep Analysis
+        </button>
         <button class="tab-btn" data-tab="explorer" role="tab" aria-selected="false">
           Job Explorer
         </button>
@@ -35,6 +39,9 @@
       </nav>
 
       <div class="topbar-actions">
+        <button class="btn primary sm" id="btn-open-upload" title="Upload JobsDB .xlsx files for analysis">
+          + Upload .xlsx
+        </button>
         <div class="db-status" id="db-status" title="In-browser SQLite (sql.js WebAssembly)">
           <span class="status-dot loading"></span>
           <span id="db-status-text">SQLite: Standby</span>
@@ -47,6 +54,36 @@
   </header>
 
   <main class="container">
+    <!-- UPLOAD / DROPZONE PANEL (shown when no data or when user clicks Upload .xlsx) -->
+    <section id="upload-panel" class="card upload-panel hidden">
+      <div class="card-header">
+        <div>
+          <h2>Load JobsDB Excel (.xlsx) Files</h2>
+          <p class="card-sub">All parsing &amp; SQLite indexing runs 100% locally in your browser — no data leaves your device</p>
+        </div>
+        <button class="btn ghost sm hidden" id="btn-close-upload">Close</button>
+      </div>
+
+      <div id="dropzone" class="dropzone" tabindex="0">
+        <div class="dropzone-icon">📊</div>
+        <div class="dropzone-title">Drag &amp; drop one or more <code>.xlsx</code> files here</div>
+        <div class="dropzone-sub">or click to browse (supports multiple monthly files like <code>JobsDB_Posts_2026-*.xlsx</code>)</div>
+        <input type="file" id="xlsx-file-input" accept=".xlsx" multiple class="hidden" />
+      </div>
+
+      <div id="upload-progress-wrap" class="upload-progress-wrap hidden">
+        <div class="upload-progress-header">
+          <span id="upload-status-text">Preparing…</span>
+          <span id="upload-pct">0%</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="upload-progress-bar" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <div id="upload-error" class="sql-error hidden"></div>
+    </section>
+
     <!-- TAB 1: OVERVIEW DASHBOARD -->
     <section id="tab-overview" class="tab-panel active">
       <div class="kpi-grid" id="kpi-grid">
@@ -76,12 +113,12 @@
         <div class="card">
           <div class="card-header">
             <div>
-              <h2>Monthly Postings &amp; Avg Salary</h2>
-              <p class="card-sub">Posting volume vs. normalized monthly HKD salary</p>
+              <h2>Top 15 Job Categories</h2>
+              <p class="card-sub">Click any bar to inspect jobs in Explorer</p>
             </div>
           </div>
-          <div class="chart-wrap">
-            <canvas id="chart-monthly"></canvas>
+          <div class="chart-wrap tall">
+            <canvas id="chart-categories"></canvas>
           </div>
         </div>
 
@@ -92,7 +129,7 @@
               <p class="card-sub">Normalized to monthly HKD (disclosed salaries)</p>
             </div>
           </div>
-          <div class="chart-wrap">
+          <div class="chart-wrap tall">
             <canvas id="chart-salary"></canvas>
           </div>
         </div>
@@ -102,12 +139,12 @@
         <div class="card">
           <div class="card-header">
             <div>
-              <h2>Top 15 Job Categories</h2>
-              <p class="card-sub">Click any bar to inspect jobs in Explorer</p>
+              <h2>Monthly Postings &amp; Avg Salary</h2>
+              <p class="card-sub">Posting volume vs. normalized monthly HKD salary</p>
             </div>
           </div>
           <div class="chart-wrap tall">
-            <canvas id="chart-categories"></canvas>
+            <canvas id="chart-monthly"></canvas>
           </div>
         </div>
 
@@ -229,7 +266,213 @@
       </div>
     </section>
 
-    <!-- TAB 2: LIVE SQLITE JOB EXPLORER -->
+    <!-- TAB 2: DEEP ANALYSIS -->
+    <section id="tab-analysis" class="tab-panel">
+      <div class="card filter-bar">
+        <div class="card-header" style="margin-bottom: 0.75rem;">
+          <div>
+            <h2>Deep Slice Analysis</h2>
+            <p class="card-sub" id="da-slice-summary">Select a month range, category, sub-category, or district to analyze compensation &amp; demand</p>
+          </div>
+          <div class="sql-actions">
+            <button class="btn ghost sm" id="da-btn-to-explorer">View Matching Jobs →</button>
+          </div>
+        </div>
+
+        <div class="filter-grid">
+          <div class="field">
+            <label for="da-month-from">From Month</label>
+            <select id="da-month-from">
+              <option value="">Earliest</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="da-month-to">To Month</label>
+            <select id="da-month-to">
+              <option value="">Latest</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="da-category">Parent Category</label>
+            <select id="da-category">
+              <option value="">All Categories</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="da-subcategory">Sub-Category</label>
+            <select id="da-subcategory" disabled>
+              <option value="">All Sub-Categories</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="da-district">District</label>
+            <select id="da-district">
+              <option value="">All Districts</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="da-worktype">Work Type</label>
+            <select id="da-worktype">
+              <option value="">All Work Types</option>
+              <option value="Full time">Full time</option>
+              <option value="Part time">Part time</option>
+              <option value="Contract/Temp">Contract/Temp</option>
+              <option value="Casual/Vacation">Casual/Vacation</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="da-search">Keyword (Title / Company)</label>
+            <input type="text" id="da-search" placeholder="e.g. Manager, Python, Senior…" />
+          </div>
+          <div class="field field-actions">
+            <button class="btn primary" id="da-btn-apply">Analyze</button>
+            <button class="btn ghost" id="da-btn-reset">Reset</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="da-loading" class="loading-banner hidden">
+        <div class="spinner"></div>
+        <span>Loading SQLite database for deep analysis…</span>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Filtered Postings</div>
+          <div class="kpi-value" id="da-kpi-jobs">—</div>
+          <div class="kpi-meta" id="da-kpi-share">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Hiring Companies</div>
+          <div class="kpi-value" id="da-kpi-companies">—</div>
+          <div class="kpi-meta" id="da-kpi-roles-per-co">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Median Monthly Salary</div>
+          <div class="kpi-value accent-emerald" id="da-kpi-median">—</div>
+          <div class="kpi-meta" id="da-kpi-iqr">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Salary Disclosure Rate</div>
+          <div class="kpi-value accent-amber" id="da-kpi-rate">—</div>
+          <div class="kpi-meta" id="da-kpi-p90">—</div>
+        </div>
+      </div>
+
+      <div class="charts-grid two-col">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Timeline Trend (Daily / Monthly)</h2>
+              <p class="card-sub">Posting volume across the selected time range</p>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="da-chart-timeline"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Salary Distribution &amp; Benchmarks</h2>
+              <p class="card-sub" id="da-salary-benchmarks">P25 / P50 / P75 / P90 monthly HKD</p>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="da-chart-salary"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="charts-grid two-col">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 id="da-cat-chart-title">Top Categories / Sub-Categories</h2>
+              <p class="card-sub">Job volume within filtered slice</p>
+            </div>
+          </div>
+          <div class="chart-wrap tall">
+            <canvas id="da-chart-cats"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Top Districts in Slice</h2>
+              <p class="card-sub">Geographic concentration &amp; demand</p>
+            </div>
+          </div>
+          <div class="chart-wrap tall">
+            <canvas id="da-chart-districts"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="charts-grid two-col-asym">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Work Type Mix</h2>
+              <p class="card-sub">Employment arrangement in slice</p>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="da-chart-worktypes"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Top Common Job Titles</h2>
+              <p class="card-sub">Most frequent exact role titles &amp; avg salary</p>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table" id="da-table-titles">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Job Title</th>
+                  <th class="num">Jobs</th>
+                  <th class="num">Avg Salary</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>Top Hiring Companies in Slice</h2>
+            <p class="card-sub">Click any company to inspect its postings in Explorer</p>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="data-table" id="da-table-companies">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Company</th>
+                <th class="num">Jobs</th>
+                <th class="num">Share</th>
+                <th class="num">Avg Salary</th>
+                <th class="num">Max Salary</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: LIVE SQLITE JOB EXPLORER -->
     <section id="tab-explorer" class="tab-panel">
       <div class="card filter-bar">
         <div class="filter-grid">
